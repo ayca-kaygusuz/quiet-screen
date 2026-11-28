@@ -120,3 +120,14 @@ test('separate bundles with identical display names retain distinct identities',
  assert.notEqual(groups.get('bb').key,groups.get('parks').key)
  assert.deepEqual(groups.get('bb').members,['bb','saul'])
 })
+
+test('relationship lookup and saved bundles connect differently named movie and show spin-offs',()=>{
+ const original={...title('film','Original Film','tt1000001',check('tt1000001','Q1')),format:'Movie'}
+ const show={...title('show','Differently Named Spin-off','tt1000002',check('tt1000002','Q2',[link('Q1','Original Film','P144')])),format:'TV series'}
+ const proposal=franchiseSuggestions([original,show])[0]
+ assert.deepEqual(proposal.members,['film','show'])
+ const bundled=setBundle([original,show],proposal.members,proposal.name,[],proposal.id)
+ const groups=seriesGroups(bundled)
+ assert.deepEqual(groups.get('film').members,['film','show'])
+ assert.equal(groups.get('film'),groups.get('show'))
+})

@@ -41,3 +41,31 @@ test('nested sequel names resolve to one franchise',()=>{
  const groups=seriesGroups([title('a','Example Story'),title('b','Example Story Origins'),title('c','Example Story Origins Future')])
  assert.deepEqual(groups.get('a').members,['a','b','c'])
 })
+
+test('new movies and shows join an existing saved franchise bundle across formats',()=>{
+ for(const [baseFormat,newFormat] of [['TV series','Movie'],['Movie','TV series']]) {
+  const library=[
+   {...title('base','Example Universe',{mode:'manual',name:'Example Universe',id:'saved-franchise'}),format:baseFormat},
+   {...title('sequel','Example Universe Future',{mode:'manual',name:'Example Universe',id:'saved-franchise'}),format:'Miniseries'},
+   {...title('new','Example Universe: The Movie'),format:newFormat},
+  ]
+  for(const ordered of [library,[...library].reverse()]) {
+   const groups=seriesGroups(ordered)
+   assert.equal(groups.get('new').key,'bundle:saved-franchise')
+   assert.deepEqual(new Set(groups.get('new').members),new Set(['base','sequel','new']))
+   assert.equal(groups.get('new').name,'Example Universe')
+  }
+ }
+})
+
+test('saved bundle matching respects standalone overrides and ambiguous same-name bundles',()=>{
+ const library=[title('a','Example Universe',{mode:'manual',name:'Example Universe',id:'one'}),
+  title('b','Example Universe Future',{mode:'manual',name:'Example Universe',id:'two'}),
+  title('movie','Example Universe: The Movie'),
+  title('excluded','Example Universe Origins',{mode:'none',name:''})]
+ const groups=seriesGroups(library)
+ assert.equal(groups.get('a').key,'bundle:one')
+ assert.equal(groups.get('b').key,'bundle:two')
+ assert.equal(groups.has('movie'),false)
+ assert.equal(groups.has('excluded'),false)
+})

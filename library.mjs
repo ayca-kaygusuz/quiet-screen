@@ -256,6 +256,16 @@ function relatedGroupName(name, names) {
 }
 
 export function seriesGroups(library) {
+  // Saved bundles have stable IDs. Resolve inferred names to an existing bundle
+  // only when that name identifies exactly one bundle, regardless of format.
+  const bundles = new Map()
+  for (const title of library) {
+    if (title.group?.mode !== 'manual' || !title.group.id) continue
+    const name = groupKey(title.group.name.trim())
+    const ids = bundles.get(name) ?? new Set()
+    ids.add(title.group.id)
+    bundles.set(name, ids)
+  }
   const names = library.filter(title => (title.group?.mode ?? 'auto') !== 'none')
     .map(title => title.group?.mode === 'manual' ? title.group.name.trim() : inferredGroup(title.title))
     .filter(Boolean)
@@ -265,7 +275,10 @@ export function seriesGroups(library) {
     if (mode === 'none') continue
     const name = mode === 'manual' ? title.group.name.trim() : relatedGroupName(inferredGroup(title.title), names)
     if (!name) continue
-    const key = mode === 'manual' && title.group.id ? 'bundle:' + title.group.id : groupKey(name)
+    const matching = bundles.get(groupKey(name))
+    const bundleId = mode === 'manual' ? title.group.id
+      : matching?.size === 1 ? [...matching][0] : undefined
+    const key = bundleId ? 'bundle:' + bundleId : groupKey(name)
     const group = candidates.get(key) ?? { key, id: mode === 'manual' ? title.group.id : undefined, name, members: [], explicit: false }
     if (mode === 'manual' && !group.explicit) {
       group.name = name
