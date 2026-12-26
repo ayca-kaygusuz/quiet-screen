@@ -561,10 +561,13 @@ const viewingMessage = node('p')
 viewingMessage.id = 'viewing-message'
 viewingMessage.setAttribute('role','alert')
 viewForm.querySelector('.actions').before(finishReview, viewingMessage)
+const finishReviewKey = title => JSON.stringify(ambiguousEpisodeLogs(title)
+  .map(episode=>[episode.id,episode.season,episode.episode,episode.date,episode.run??null])
+  .sort((a,b)=>a[0].localeCompare(b[0])))
 function renderFinishReview(title, mode) {
   finishReview.replaceChildren()
   const episodes = mode === 'finish' ? ambiguousEpisodeLogs(title) : []
-  viewing.reviewKey = JSON.stringify(episodes.map(episode=>episode.id).sort())
+  viewing.reviewKey = finishReviewKey(title)
   if (mode !== 'finish' || !title.episodic) return
   finishReview.append(node('p','Finish this viewing by logging only its missing known episodes. Existing logs and their dates will be kept.'))
   if (!episodes.length) return
@@ -607,7 +610,7 @@ viewForm.onsubmit = event => {
     return invalid(dates.finished, 'Choose a date on or after the start date.')
   }
   try {
-    if(mode==='finish'&&viewing.reviewKey!==JSON.stringify(ambiguousEpisodeLogs(title).map(episode=>episode.id).sort())) {
+    if(mode==='finish'&&viewing.reviewKey!==finishReviewKey(title)) {
       renderFinishReview(title,mode)
       viewingMessage.textContent='Episode logs changed while this dialog was open. Review the current logs before saving.'
       return
