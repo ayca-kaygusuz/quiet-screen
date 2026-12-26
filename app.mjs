@@ -1,5 +1,6 @@
 import {franchiseChecked, franchiseTargets, franchiseSuggestions, setBundle, unbundle, validFranchiseCheck} from './franchises.mjs'
 import './sync/sync-core.js'
+import {ambiguousEpisodeLogs} from './library.mjs'
 import { reconcileEpisodeActivity, recordEpisodeViewing, parsePosition, formatPosition, savePlayback, undoDuplicateAddition, seriesReleaseTargets, validPoster, logSeasonRange, releaseProgress, validReleaseInfo, duplicateAddition, completeSeriesEpisodes, clearEpisodeViewings, episodeProgress, validSeasons, librarySorts, sortTitles, viewingInsights, isEpisodic, nextEpisode, seriesGroups, validEpisode, validLists, imdbId, saveViewing, start, status, statuses, today, validLibrary } from './library.mjs'
 
 const $ = id => document.getElementById(id)
@@ -554,26 +555,66 @@ titleForm.onsubmit = event => {
   if (update(record, 'Title saved.')) $('title-dialog').close()
 }
 
+const finishReview = node('section')
+finishReview.id = 'finish-episode-review'
+const viewingMessage = node('p')
+viewingMessage.id = 'viewing-message'
+viewingMessage.setAttribute('role','alert')
+viewForm.querySelector('.actions').before(finishReview, viewingMessage)
+function renderFinishReview(title, mode) {
+  finishReview.replaceChildren()
+  const episodes = mode === 'finish' ? ambiguousEpisodeLogs(title) : []
+  viewing.reviewKey = JSON.stringify(episodes.map(episode=>episode.id).sort())
+  if (mode !== 'finish' || !title.episodic) return
+  finishReview.append(node('p','Finish this viewing by logging only its missing known episodes. Existing logs and their dates will be kept.'))
+  if (!episodes.length) return
+  const fieldset = node('fieldset')
+  fieldset.append(node('legend','Unassigned episode logs'),node('p','Choose the logs that belong to this viewing. Leave older or unrelated viewings unchecked.'))
+  for (const episode of episodes) {
+    const label = node('label','','episode-toggle'), input = node('input')
+    input.type='checkbox';input.dataset.finishEpisode=episode.id
+    label.append(input,' S'+episode.season+' E'+episode.episode+' · '+(episode.date?formatDate(episode.date):'Date unknown'))
+    fieldset.append(label)
+  }
+  const label=node('label','','episode-toggle'),reviewed=node('input')
+  reviewed.type='checkbox';reviewed.required=true;reviewed.id='finish-reviewed'
+  label.append(reviewed,' I have reviewed which logs belong to this viewing.')
+  finishReview.append(fieldset,label)
+}
 function openViewing(title, mode, index) {
-  viewing = { title, mode, index }
+  viewing = { title, mode, index, expectedRun:title.active?.id ?? null }
   $('view-heading').textContent = { past: 'Log past viewing', finish: 'Finish viewing', edit: 'Edit viewing dates' }[mode]
   const existing = title.history[index]
   dates.started.value = existing?.started ?? (mode === 'finish' ? title.active.started ?? '' : '')
   dates.finished.value = existing?.finished ?? (mode === 'finish' ? today() : '')
   dates.finished.setCustomValidity('')
+  viewingMessage.textContent=''
+  renderFinishReview(title,mode)
   $('view-dialog').showModal()
 }
 
 viewForm.oninput = () => dates.finished.setCustomValidity('')
 viewForm.onsubmit = event => {
   event.preventDefault()
-  const { title, mode, index } = viewing
+  const { title:opened, mode } = viewing
+  const title=library.find(item=>item.id===opened.id)
+  if(!title){viewingMessage.textContent='This title was removed. Close the dialog to return to your library.';return}
+  const index=mode==='edit'?title.history.findIndex(view=>view.id===opened.history[viewing.index]?.id):undefined
+  if(mode==='edit'&&index<0){viewingMessage.textContent='This viewing was removed. Reopen the viewing history.';return}
   const started = dates.started.value || null
   const finished = dates.finished.value || null
   if (started && finished && started > finished) {
     return invalid(dates.finished, 'Choose a date on or after the start date.')
   }
-  if (update(saveViewing(title, mode, { id: title.history[index]?.id ?? viewingId(), started, finished }, index), 'Viewing saved.')) $('view-dialog').close()
+  try {
+    if(mode==='finish'&&viewing.reviewKey!==JSON.stringify(ambiguousEpisodeLogs(title).map(episode=>episode.id).sort())) {
+      renderFinishReview(title,mode)
+      viewingMessage.textContent='Episode logs changed while this dialog was open. Review the current logs before saving.'
+      return
+    }
+    const options=mode==='finish'?{expectedRun:viewing.expectedRun,assignEpisodes:[...finishReview.querySelectorAll('input[data-finish-episode]:checked')].map(input=>input.dataset.finishEpisode)}:{}
+    if (update(saveViewing(title, mode, { id: title.history[index]?.id ?? viewingId(), started, finished }, index, options), 'Viewing saved.')) $('view-dialog').close()
+  } catch(error) {viewingMessage.textContent=error.message}
 }
 
 const queryInput = $('query')

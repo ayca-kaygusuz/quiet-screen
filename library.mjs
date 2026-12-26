@@ -126,7 +126,39 @@ export function undoDuplicateAddition(before, saved, current) {
     episodes:current.episodes.filter(episode=>!episode.inferred||!addedIds.has(episode.completion))}
 }
 
-export function saveViewing(title, mode, viewing, index) {
+export function ambiguousEpisodeLogs(title) {
+  if (!(title.episodic ?? isEpisodic(title.format)) || !title.active || !title.history.length) return []
+  const completedRuns = new Set(title.history.map(view => view.run).filter(Boolean))
+  return title.episodes.filter(episode => !episode.completion &&
+    (!episode.run || !title.active.id && !completedRuns.has(episode.run)))
+}
+
+export function saveViewing(title, mode, viewing, index, options = {}) {
+  if (mode === 'finish') {
+    if (Object.hasOwn(options, 'expectedRun') && !title.active) {
+      if (options.expectedRun && title.history.some(view => view.run === options.expectedRun)) return title
+      throw Error('The current viewing changed. Close this dialog and review the title before finishing.')
+    }
+    if (Object.hasOwn(options, 'expectedRun') && title.active &&
+        (title.active.id ?? null) !== options.expectedRun) throw Error('The current viewing changed. Close this dialog and finish the current viewing instead.')
+    // A repeated finish must not create another viewing (or finish a new run).
+    if (!title.active && title.history.length) return title
+    const existing = title.active?.id && title.history.find(view => view.run === title.active.id)
+    if (existing) return completeSeriesEpisodes({...title, active:null})
+    const ambiguous = ambiguousEpisodeLogs(title)
+    const choices = options.assignEpisodes
+    if (ambiguous.length && !Array.isArray(choices)) throw Error('Review the unassigned episode logs before finishing this viewing.')
+    if (choices !== undefined && (!Array.isArray(choices) || choices.some(id => !ambiguous.some(episode => episode.id === id)))) {
+      throw Error('The unassigned episode logs changed. Review them again before finishing.')
+    }
+    const run = title.active?.id ?? 'legacy-' + title.history.length + '-' + (title.active?.started ?? 'undated')
+    const selected = new Set(choices ?? [])
+    const first = !title.history.length
+    title = {...title, active:{...title.active, id:run}, episodes:title.episodes.map(episode =>
+      !episode.completion && (first && !episode.run || selected.has(episode.id)) ? {...episode,run} : episode)}
+    // Stable identity makes concurrent finishes of the same normal run merge.
+    if (/^[a-zA-Z0-9_-]{1,90}$/.test(run)) viewing = {...viewing,id:'finished-' + run}
+  }
   const history = [...title.history]
   if (mode === 'edit') history[index] = { ...history[index], ...viewing }
   else history.push({ ...viewing, ...(mode === 'finish' && title.active?.id ? { run: title.active.id } : {}),
@@ -409,17 +441,23 @@ export function validCompletion(view) {
 
 export function completeSeriesEpisodes(title) {
   if (!(title.episodic ?? isEpisodic(title.format)) || !title.seasons?.length || !title.history.length) return title
-  const episodes = (title.episodes ?? []).map(view => ({...view}))
+  let episodes = (title.episodes ?? []).map(view => ({...view}))
   const releases = title.releases?.imdb===title.imdb && title.releases.show
     ? new Map(title.releases.episodes.map(e=>[e.season+':'+e.episode,e])) : null
   const last = title.history.at(-1)
   const history = title.history.map(view => {
+    // An offline/manual log can arrive after another device inferred the gap.
+    // Keep the explicit log, never a second inferred copy for the same run.
+    const explicit = new Set(episodes.filter(episode => !episode.inferred &&
+      (episode.completion === view.id || !episode.completion && view.run && episode.run === view.run))
+      .map(episode => episode.season + ':' + episode.episode))
+    episodes = episodes.filter(episode => !(episode.inferred && episode.completion === view.id && explicit.has(episode.season + ':' + episode.episode)))
     const previous = new Map((view.coverage ?? []).map(item => [item.season,item.count]))
     const coverage = new Map(previous)
     const known = new Set()
     for (const episode of episodes) {
       const belongs = episode.completion === view.id ||
-        !episode.completion && (view.run ? episode.run === view.run : view.id === last.id && !episode.run)
+        !episode.completion && (view.run ? episode.run === view.run : !title.active && view.id === last.id && !episode.run)
       if (!belongs) continue
       known.add(episode.season + ':' + episode.episode)
       // Keep the user's own episode dates when reconciling a completed series.
