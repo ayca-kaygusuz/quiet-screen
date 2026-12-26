@@ -161,7 +161,8 @@ export function saveViewing(title, mode, viewing, index, options = {}) {
   }
   const history = [...title.history]
   if (mode === 'edit') history[index] = { ...history[index], ...viewing }
-  else history.push({ ...viewing, ...(mode === 'finish' && title.active?.id ? { run: title.active.id } : {}),
+  else history.push({ ...viewing, sequence:Math.max(0,...history.map(view=>view.sequence??0))+1,
+    ...(mode === 'finish' && title.active?.id ? { run: title.active.id } : {}),
     ...(mode==='finish'&&title.active?.position!==undefined?{position:title.active.position}:{}),
     ...(mode==='finish'&&title.active?.notes!==undefined?{notes:title.active.notes}:{}) })
   return completeSeriesEpisodes({ ...title, history, active: mode === 'finish' ? null : title.active })
@@ -435,7 +436,8 @@ export function viewingInsights(titles, now = new Date()) {
 }
 
 export function validCompletion(view) {
-  return validPlayback(view) && (view.run === undefined || typeof view.run === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(view.run)) &&
+  return validPlayback(view) && (view.sequence === undefined || Number.isSafeInteger(view.sequence) && view.sequence > 0) &&
+    (view.run === undefined || typeof view.run === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(view.run)) &&
     (view.coverage === undefined || validSeasons(view.coverage))
 }
 

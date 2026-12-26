@@ -10,6 +10,6 @@ prior viewings remain separate.
 - Manual logs arriving through sync replace inferred gaps for the same viewing.
 - Undated logs remain supported. Future episodes are not marked watched.
 
-Validation: 96 shared tests, including 15 dedicated completion regressions, plus
+Validation: 97 shared tests, including 16 dedicated completion regressions, plus
 an Electron UI check for partial third viewings, live edits, ambiguity review and
 stale-dialog protection. Existing episode, duplicate and progress UI checks pass.

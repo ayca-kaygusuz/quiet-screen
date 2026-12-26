@@ -70,7 +70,7 @@ import { validActive, validPoster, validReleaseInfo, validCompletion, validSeaso
    for(const view of title.episodes||[])out.set(key(['b',title.id,'episode',view.id]),view);
    for(const view of title.history){
     if(!view||typeof view.id!=='string'||!view.id)throw Error('Invalid viewing history.');
-    out.set(key(['b',title.id,'history',view.id]),{id:view.id,started:view.started,finished:view.finished,...(view.run?{run:view.run}:{}),...(view.coverage?{coverage:view.coverage}:{})});
+    out.set(key(['b',title.id,'history',view.id]),{id:view.id,started:view.started,finished:view.finished,...(view.run?{run:view.run}:{}),...(view.coverage?{coverage:view.coverage}:{}),...(view.sequence!==undefined?{sequence:view.sequence}:{})});
    }
   }
   if(!validLists(document.lists||[]))throw Error('Invalid lists.');
@@ -107,7 +107,7 @@ import { validActive, validPoster, validReleaseInfo, validCompletion, validSeaso
    if(p[2]==='history'&&value)title.history.push(clone(value));
    if(p[2]==='episode'&&value)title.episodes.push(clone(value));
   }
-  const titles=[...library.values()].filter(title=>title._present).map(title=>{delete title._present;return title});
+  const titles=[...library.values()].filter(title=>title._present).map(title=>{delete title._present;if(title.history.some(view=>view.sequence!==undefined))title.history.sort((a,b)=>(a.sequence??0)-(b.sequence??0)||a.id.localeCompare(b.id));return title});
   titles.sort((a,b)=>String(a.order||'').localeCompare(String(b.order||''))||a.id.localeCompare(b.id));
   const visibleLists=[...lists.values()].filter(list=>list._present).map(list=>{
    delete list._present;

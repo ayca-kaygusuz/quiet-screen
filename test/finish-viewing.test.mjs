@@ -193,3 +193,17 @@ test('two reviewed finishes of the same legacy run use the same completion ident
   const right=saveViewing(structuredClone(title),'finish',viewing('other-submit','2026-01-01','2026-06-01'),undefined,{assignEpisodes:['legacy']})
   assert.deepEqual(left,right)
 })
+
+test('stable completion IDs preserve viewing sequence after backup and sync, including legacy histories',()=>{
+  let title=thirdRun()
+  // Simulate pre-update viewings with timestamp IDs and no explicit sequence.
+  title.history=title.history.map((view,i)=>{const {sequence,...legacy}=view;return {...legacy,id:'view-2026010'+i}})
+  const done=finish(title)
+  const synced=S.project(S.update(S.empty(),{library:[JSON.parse(JSON.stringify(done))]},'device')).library[0]
+  assert.equal(synced.history.at(-1).run,'third-run')
+  const next=saveViewing(start(synced,null,'fourth-run'),'finish',viewing('fourth'))
+  const roundTrip=S.project(S.update(S.empty(),{library:[next]},'other')).library[0]
+  assert.deepEqual(roundTrip.history.slice(-2).map(view=>view.run),['third-run','fourth-run'])
+  assert.ok(validLibrary([roundTrip]))
+  assert.equal(validLibrary([{...roundTrip,history:[{...roundTrip.history[0],sequence:-1}]}]),false)
+})
